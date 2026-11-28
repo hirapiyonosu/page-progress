@@ -596,6 +596,7 @@ const HELP = `<article class="help">
       <tr><td>集計の起点</td><td>作業を始めた日（記録を始めた日）。この日から自分の締切（予備日がなければ入稿予定日）までを「日数の経過100%」として、進み具合と比べます。</td></tr>
       <tr><td>帯の色</td><td>画面最上部の帯と、進み具合の棒・グラフの線の色。帯の文字は、色の明るさに合わせて白か黒に自動で変わります。本ごとに変えると見分けやすくなります。丸を押すか、右の四角で好きな色を選びます。</td></tr>
       <tr><td>ページ数</td><td>総ページ・本編・巻末のページ数（次の「ページ数」）。巻末は後書き・奥付などを入れる場所です。</td></tr>
+      <tr><td>ゲストのページ</td><td>「ゲストの進みも全体の％に含める」（初期値はオフ）。オフのときは、上の大きな％・必要なペース・最近のペース・終了見込みを自分の行だけで計算し、ゲストは進み具合の「ゲスト」の棒で別に見ます。オンにすると、ゲストの行も重みのぶんだけ入ります（依頼済＝3分の1、受領＝3分の2、確認済＝全部）。切り替えたときは、それまでの記録も同じだけずらすので、ペースが急に変わることはありません。</td></tr>
       <tr><td>印刷・頒布メモ</td><td>判型・印刷所・用紙・部数・搬入方法・価格など、自由に書けるメモ欄です。</td></tr>
     </table></div>
   </section>
@@ -656,7 +657,7 @@ const HELP = `<article class="help">
       <tr><td>見開き</td><td>2</td></tr>
       <tr><td>表紙（カラー）</td><td>3前後（時間がかかる分だけ）</td></tr>
       <tr><td>あとがき・奥付など文字だけのページ</td><td>0.5</td></tr>
-      <tr><td>ゲスト（自分の作業は受け取りと組み込みだけ）</td><td>0.1</td></tr>
+      <tr><td>ゲスト（自分の作業は受け取りと組み込みだけ。％に入るのは本の設定で「全体の％に含める」にしたときだけ）</td><td>0.1</td></tr>
       <tr><td>白紙・計算に入れたくない行</td><td>0</td></tr>
     </table></div>
     <p>重みはリストから選びます。リストの中身は「本の構成を編集」で出る「重みの選択肢」で変えられます（カンマ区切り、例：0, 0.1, 0.5, 1, 2, 3）。</p>
@@ -680,7 +681,7 @@ const HELP = `<article class="help">
     <h2>上の数字の見方</h2>
     <div class="tw"><table>
       <tr><th>表示</th><th>意味</th></tr>
-      <tr><td>終わった割合（○%）</td><td>全体の作業のうち、終わった割合（重みと比重で計算）。</td></tr>
+      <tr><td>終わった割合（○%）</td><td>全体の作業のうち、終わった割合（重みと比重で計算）。ゲストの行は、本の設定で「全体の％に含める」にしたときだけ入ります（初期値は自分の行だけ）。</td></tr>
       <tr><td>棒グラフの縦線</td><td>集計の起点から自分の締切（予備日がなければ入稿予定日）までのうち、今日がどこか（日数の経過）。作業できる日を設定しているときは、作業できる量で数えます（作業日の経過）。棒が線より左なら遅れ気味です。</td></tr>
       <tr><td>締切まで／入稿まで（○日）</td><td>予備日を入れているときは自分の締切までの日数、入れていないときは入稿予定日までの日数。</td></tr>
       <tr><td>必要なペース</td><td>残りの作業を、締切まで作業できる日に同じだけ進めるとしたら、1日（作業時間を使うときは1時間）何ページ分か。</td></tr>
@@ -803,7 +804,7 @@ function newBook(title) {
     id: uid(), title: title || "新しい本", event: "", eventDate: "",
     deadline: addDays(t, 56), buffer: 7, start: t, created: t, color: "#e8892b", intro: true, stages: ["ネーム", "線画", "仕上げ"], shares: [20, 40, 40], half: 50, weights: [0, 0.1, 0.5, 1, 2, 3],
     prints: [{ id: uid(), label: "早割", date: "" }, { id: uid(), label: "通常", date: "" }, { id: uid(), label: "割増", date: "" }],
-    useHours: false, holSun: true, hours: [6, 2, 2, 2, 2, 2, 6], off: [], memo: "", exportedAt: 0, pomo: {},
+    useHours: false, holSun: true, guestIn: false, hours: [6, 2, 2, 2, 2, 2, 6], off: [], memo: "", exportedAt: 0, pomo: {},
     rows,
     milestones: [
       { id: uid(), label: "ネーム完了", date: "", ok: false },
@@ -833,6 +834,7 @@ function normalize(b) {
   b.buffer = Math.min(90, Math.max(0, Math.round(+b.buffer || 0)));
   b.prints = (Array.isArray(b.prints) ? b.prints : []).map(x => ({ id: x.id || uid(), label: x.label || "", date: x.date || "" }));
   b.useHours = !!b.useHours; b.holSun = b.holSun !== false;
+  const legacyGuest = b.guestIn === undefined; b.guestIn = !!b.guestIn;
   b.hours = Array.isArray(b.hours) && b.hours.length === 7 ? b.hours.map(v => Math.min(24, Math.max(0, +v || 0))) : [6, 2, 2, 2, 2, 2, 6];
   b.off = Array.isArray(b.off) ? [...new Set(b.off.filter(d => /^\d{4}-\d\d-\d\d$/.test(d)))].sort() : [];
   b.memo = b.memo || ""; b.exportedAt = +b.exportedAt || 0;
@@ -851,6 +853,11 @@ function normalize(b) {
     b.milestones.splice(at, 0, { id: "@" + f, fixed: f, top: topDef(f) });
   }
   b.hist = Array.isArray(b.hist) ? b.hist.filter(e => e && e.d) : [];
+  // 「ゲストを全体の％に含める」設定ができる前の記録は、ゲストの進みも入った値なので、今のゲストの分だけ引いてそろえる
+  if (legacyGuest) {
+    const G = b.rows.filter(r => r.guest && r.w > 0).reduce((a, r) => a + r.w * r.gs / 3, 0);
+    if (G > 0) b.hist = b.hist.map(e => ({ d: e.d, u: Math.max(0, Math.round((e.u - G) * 100) / 100) }));
+  }
   b.snapshots = Array.isArray(b.snapshots) ? b.snapshots.filter(x => x && x.data) : [];
   b.deadline = b.deadline || addDays(today(), 56); b.start = b.start || today();
   b.created = b.created || (b.hist[0] && b.hist[0].d) || today();
@@ -1000,7 +1007,8 @@ const mdy = s => s && s.slice(0, 4) !== today().slice(0, 4) ? s.slice(0, 4) + "/
 const rowFrac = r => { if (r.guest) return r.gs / 3; const S = shares(); return r.s.reduce((a, v, k) => a + S[k] * val(v), 0); };
 const rowDone = r => r.w * rowFrac(r);
 function calc() {
-  const b = book(), rows = b.rows.filter(r => r.w > 0);
+  // ゲスト行は「全体の％に含める」にしたときだけ、％・ペース・終了見込みに入れる（初期値は含めない）
+  const b = book(), rows = b.rows.filter(r => r.w > 0 && (b.guestIn || !r.guest));
   const total = rows.reduce((a, r) => a + r.w, 0);
   const done = rows.reduce((a, r) => a + rowDone(r), 0);
   const stage = b.stages.map((_, k) => rows.reduce((a, r) => a + r.w * (r.guest ? r.gs / 3 : val(r.s[k])), 0));
@@ -1289,7 +1297,7 @@ function render() {
   $("#app").innerHTML = `
   ${backupNotice(b, t)}
   <details class="settings" id="settings" ${settingsOpen ?? b.intro ? "open" : ""}>
-    <summary><span>本の設定<small>タイトル・日程・締切・作業できる日・ページ数・帯の色・メモ</small></span></summary>
+    <summary><span>本の設定<small>タイトル・日程・締切・作業できる日・ページ数・ゲスト・帯の色・メモ</small></span></summary>
     <div class="settings-body">
     <div class="fields">
       <label class="wide">タイトル<input type="text" id="f-title" data-book="title" value="${esc(b.title)}"></label>
@@ -1328,6 +1336,12 @@ function render() {
     </div>
     ${pagesMsg ? `<div class="pnote warn">${pagesMsg}</div>` : ""}
     ${total % 2 ? `<div class="pnote warn">総ページが奇数（${total}P）です。ふつうは偶数（多くの印刷所は4の倍数）にします。白紙のページも1ページとして数えてください。</div>` : ""}
+    </div>
+    <div class="grp">
+    <p class="sub-h">ゲストのページ</p>
+    <p class="pnote">ゲスト・外注の行（本の構成で「ゲスト」にした行）は、進み具合の「ゲスト」の棒で別に数えます。入れないときは、上の大きな％・必要なペース・終了見込みは自分の行だけで計算します。</p>
+    <label class="chk"><input type="checkbox" id="f-guestin" data-guestin="1" ${b.guestIn ? "checked" : ""}> ゲストの進みも全体の％に含める</label>
+    <div class="subopt"><p class="pnote">${b.guestIn ? "ゲストの行も、重みのぶんだけ％とペースに入ります（依頼済＝3分の1、受領＝3分の2、確認済＝全部として数えます）。ゲストが早く進むと、自分の遅れが見えにくくなる点に気をつけてください。" : "チェックを入れると、ゲストの行も重みのぶんだけ％とペースに入ります。自分の作業の進み具合を見たいときは、入れないままがおすすめです。"}</p></div>
     </div>
     <div class="grp">
     <p class="sub-h">帯の色</p>
@@ -2079,6 +2093,7 @@ document.addEventListener("change", e => {
   if (el.dataset.num === "buffer") { b.buffer = Math.min(90, Math.max(0, Math.round(+el.value || 0))); reposition(b, "goal"); touch(); return; }
   if (el.dataset.usehours) { b.useHours = el.checked; touch(); return; }
   if (el.dataset.holsun) { b.holSun = el.checked; touch(); return; }
+  if (el.dataset.guestin) { b.guestIn = el.checked; touch(); return; }
   if (el.dataset.hour != null) { b.hours[+el.dataset.hour] = Math.min(24, Math.max(0, +el.value || 0)); touch(); return; }
   if (el.dataset.pl != null) { b.prints[+el.dataset.pl].label = el.value.trim(); touch(); return; }
   if (el.dataset.pd != null) { const x = b.prints[+el.dataset.pd]; x.date = el.value; reposition(b, "print:" + x.id); touch(); return; }
